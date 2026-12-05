@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handsfree-desktop"
+version = "1.0.0"
+description = "100% offline, low-CPU multimodal hands-free desktop control for Windows using head tracking, calibrated facial gestures, and local voice commands."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11,<3.13"
+authors = [
+    { name = "Hands-Free Desktop Contributors" },
+]
+keywords = ["accessibility", "hands-free", "head-tracking", "mediapipe", "offline-voice", "windows"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows :: Windows 10",
+    "Operating System :: Microsoft :: Windows :: Windows 11",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Desktop Environment",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "mediapipe>=1.0.0",
+    "numpy>=1.26.0",
+    "onnxruntime>=1.18.0",
+    "pillow>=10.0.0",
+    "psutil>=5.9.0",
+    "pynput>=1.7.7",
+    "pystray>=0.19.5",
+    "PyYAML>=6.0.1",
+    "sounddevice>=0.4.6",
+    "vosk>=0.3.45",
+    "comtypes>=1.4.0",
+]
+
+[project.optional-dependencies]
+dictation = [
+    "faster-whisper>=1.1.0",
+]
+sherpa = [
+    "sherpa-onnx>=2.0.0",
+]
+dev = [
+    "pytest>=8.0.0",
+    "pyinstaller>=6.0.0",
+]
+
+[project.scripts]
+handsfree = "handsfree.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v --strict-markers"
+markers = [
+    "hardware: tests requiring physical camera, microphone, or real desktop input (skipped by default)",
+]
