@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+models/
+logs/
+*.log
+*.spec
+.coverage
+
+# Personal user calibration files (keep tracked presets in configs/default.yaml and profiles/)
+configs/calibration.yaml
+profiles/user_calibrated.yaml
+!benchmarks/
