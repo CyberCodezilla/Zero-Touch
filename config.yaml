@@ -1,0 +1,131 @@
+# Phase 1 & Core Configuration Schema
+profile_name: default
+tracking_mode: face  # "face" or "hand" (mutually exclusive)
+
+camera:
+  device_index: 0
+  width: 640
+  height: 480
+  target_fps: 30
+  idle_fps: 10
+  idle_timeout_sec: 3.0
+  mirror_horizontal: true
+  dim_luma_threshold: 65.0
+  clahe_clip_limit: 2.2
+  face_loss_pause_sec: 0.5
+
+mediapipe:
+  model_path: "models/face_landmarker.task"
+  num_faces: 1
+  min_face_detection_confidence: 0.5
+  min_face_presence_confidence: 0.5
+  min_tracking_confidence: 0.5
+  face_loss_timeout_sec: 0.5
+
+pointer:
+  mode: offset                 # "offset" (neutral-centered Phase 1) or "relative"
+  tracking_mode: landmark      # "landmark", "pose_matrix", or "hybrid"
+  anchor_landmark_id: 168      # Nose bridge (stable against mouth/brow motion)
+  sensitivity_x: 2.2
+  sensitivity_y: 2.2
+  dead_zone_px: 3.0
+  acceleration_power: 1.15
+  acceleration_scale: 14.0
+  deadzone: 0.0018
+  scroll_sensitivity: 32.0
+  scroll_deadzone: 0.004
+  latch_buffer_ms: 300
+  rewind_ms: 150
+  virtual_screen: false        # false = primary monitor [0, W-1] x [0, H-1] (FR-1.2)
+
+one_euro_filter:
+  min_cutoff: 1.0
+  beta: 0.05
+  d_cutoff: 1.0
+
+cursor_latch:
+  enabled: true
+  buffer_duration_ms: 300
+  rewind_ms: 150
+
+calibration:
+  neutral_duration_sec: 3.0
+  gesture_duration_sec: 2.0
+  alpha_on: 0.65
+  alpha_off: 0.35
+  min_dynamic_range: 0.15
+
+voice:
+  enabled: true
+  sample_rate: 16000
+  chunk_samples: 512
+  pre_roll_ms: 200
+  vad_threshold: 0.5
+  vad_tail_ms: 300
+  command_silence_ms: 400
+  dictation_silence_ms: 800
+
+command_asr:
+  engine: "vosk"
+  model_path: "models/vosk-model-small-en-us-0.15"
+  min_confidence: 0.75
+  confirm_timeout_sec: 4.0
+
+dictation_asr:
+  enabled: true
+  engine: "faster_whisper_int8"
+  model_path: "tiny.en"
+  exit_phrase: "stop dictation"
+  unload_after_idle_sec: 60.0
+
+arbiter:
+  vad_mouth_suppression_enabled: true
+  cross_modality_click_lock_ms: 200
+  scroll_sensitivity: 1.5
+  scroll_dead_zone_px: 8.0
+
+hud:
+  enabled: true
+  position: "top_right"
+  opacity: 0.85
+  click_through: true
+  audio_cues_enabled: false
+
+profiles:
+  directory: "profiles"
+  active_profile: "default"
+
+performance:
+  adaptive_fps_enabled: true
+  active_fps_cap: 30
+  idle_fps: 10
+  paused_fps: 6
+  idle_timeout_sec: 3.0
+  idle_motion_threshold_px: 2.0
+
+lighting:
+  auto_clahe_enabled: true
+  check_interval_frames: 15
+  dark_threshold: 65
+  critical_dark_threshold: 35
+  clahe_clip_limit: 2.0
+  clahe_grid_size: 8
+
+hand_profile:
+  enabled: false
+  model_path: "models/hand_landmarker.task"
+  capture_width: 320
+  capture_height: 240
+  pinch_threshold: 0.05
+
+hotkeys:
+  kill_switch: "<ctrl>+<shift>+q"
+  pause_toggle: "<ctrl>+<shift>+p"
+  recenter: "<ctrl>+<shift>+r"
+  emergency_stop: "<ctrl>+<alt>+<esc>"
+
+telemetry:
+  enabled: true
+  log_file: "logs/phase1_metrics.csv"
+  log_interval_sec: 1.0
+  log_dir: "logs"
