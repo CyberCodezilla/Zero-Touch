@@ -1,0 +1,18 @@
+# Standalone Voice-Operated Desktop Control Profile (camera OFF, Voice OS + Whisper active)
+profile_name: voice_control
+tracking_mode: voice
+
+audio:
+  enabled: true
+  vad_threshold: 0.38
+  pre_roll_ms: 200
+  vad_tail_ms: 250
+  command_silence_ms: 200
+  dictation_silence_ms: 550
+  command_confidence_min: 0.70
+  dictation_idle_unload_sec: 300.0
+
+voice_os:
+  enabled: true
+  open_vocabulary_enabled: true
+  keep_whisper_hot_in_voice_mode: true

@@ -1,0 +1,24 @@
+profile_name: gaming
+tracking_mode: face
+
+camera:
+  target_fps: 30
+  idle_fps: 15
+
+pointer:
+  min_cutoff: 1.5
+  beta: 0.08
+  sensitivity_x: 3.0
+  sensitivity_y: 2.8
+  dead_zone_px: 2.0
+  rewind_ms: 80
+
+gestures:
+  items:
+    brow_raise:
+      hold_ms: 90
+      cooldown_ms: 180
+    mouth_open:
+      enabled: false
+    smile:
+      enabled: false

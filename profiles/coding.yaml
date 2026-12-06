@@ -1,0 +1,30 @@
+profile_name: coding
+tracking_mode: face
+
+pointer:
+  min_cutoff: 0.9
+  beta: 0.03
+  sensitivity_x: 1.9
+  sensitivity_y: 1.9
+  dead_zone_px: 3.5
+
+audio:
+  commands:
+    save file:
+      type: hotkey
+      keys: ["ctrl", "s"]
+    find file:
+      type: hotkey
+      keys: ["ctrl", "p"]
+    command palette:
+      type: hotkey
+      keys: ["ctrl", "shift", "p"]
+    toggle terminal:
+      type: hotkey
+      keys: ["ctrl", "grave"]
+    comment line:
+      type: hotkey
+      keys: ["ctrl", "slash"]
+    format document:
+      type: hotkey
+      keys: ["shift", "alt", "f"]

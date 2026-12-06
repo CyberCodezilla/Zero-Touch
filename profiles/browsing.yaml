@@ -1,0 +1,38 @@
+profile_name: browsing
+tracking_mode: face
+
+pointer:
+  sensitivity_x: 2.4
+  sensitivity_y: 2.4
+  scroll_sensitivity: 40.0
+
+audio:
+  commands:
+    new tab:
+      type: hotkey
+      keys: ["ctrl", "t"]
+    close tab:
+      type: hotkey
+      keys: ["ctrl", "w"]
+    go back:
+      type: hotkey
+      keys: ["alt", "left"]
+    go forward:
+      type: hotkey
+      keys: ["alt", "right"]
+    refresh page:
+      type: hotkey
+      keys: ["ctrl", "r"]
+    address bar:
+      type: hotkey
+      keys: ["ctrl", "l"]
+    page down:
+      type: key
+      key: pagedown
+    page up:
+      type: key
+      key: pageup
+  destructive_commands:
+    - close window
+    - close tab
+    - delete
