@@ -1,0 +1,35 @@
+# Mutually exclusive Hand Tracking profile (PRD Phase 5 stretch goal)
+profile_name: hand_control
+tracking_mode: hand
+
+camera:
+  width: 320
+  height: 240
+  target_fps: 30
+  idle_fps: 10
+
+hand:
+  width: 320
+  height: 240
+  wide_capture_width: 640
+  wide_capture_height: 360
+  wide_capture_fps: 30
+  mapping_mode: direct
+  active_margin_x: 0.16
+  active_margin_y: 0.16
+  dead_zone_px: 1.5
+  gesture_scheme: pinch_click
+  double_tap_mode: immediate_second_click
+  rewind_ms: 100.0
+  click_hold_ms: 55
+  pinch_on_threshold: 0.048
+  pinch_off_threshold: 0.075
+  drag_pinch_on_threshold: 0.048
+  drag_pinch_off_threshold: 0.075
+  tap_on_threshold: 0.42
+  tap_off_threshold: 0.24
+  double_tap_window_ms: 320
+  hold_ms: 100
+  cooldown_ms: 300
+  sensitivity_x: 1950.0
+  sensitivity_y: 1550.0
