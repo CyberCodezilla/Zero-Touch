@@ -1,0 +1,397 @@
+# Hands-Free Desktop Control - Default Configuration
+profile_name: default
+tracking_mode: face  # "face" or "hand" (mutually exclusive)
+
+camera:
+  device_index: 0
+  width: 640
+  height: 480
+  target_fps: 30
+  idle_fps: 10
+  idle_timeout_sec: 3.0
+  mirror_horizontal: true
+  dim_luma_threshold: 65.0
+  clahe_clip_limit: 2.2
+  face_loss_pause_sec: 0.5
+
+mediapipe:
+  model_path: "models/face_landmarker.task"
+  num_faces: 1
+  min_face_detection_confidence: 0.5
+  min_face_presence_confidence: 0.5
+  min_tracking_confidence: 0.5
+  face_loss_timeout_sec: 0.5
+
+pointer:
+  mode: offset  # "offset" (neutral-centered) or "relative"
+  tracking_mode: landmark  # "landmark", "pose_matrix", or "hybrid"
+  anchor_landmark_id: 168
+  min_cutoff: 1.0
+  beta: 0.05
+  d_cutoff: 1.0
+  sensitivity_x: 2.2
+  sensitivity_y: 2.2
+  dead_zone_px: 3.0
+  acceleration_power: 1.15
+  acceleration_scale: 14.0
+  deadzone: 0.0018
+  scroll_sensitivity: 32.0
+  scroll_deadzone: 0.004
+  latch_buffer_ms: 300
+  rewind_ms: 150
+  anchor_source: hybrid  # legacy alias respected when tracking_mode is hybrid
+  virtual_screen: false
+  adaptive_pump: true
+  pump_hz_cap: 144
+
+one_euro_filter:
+  min_cutoff: 1.0
+  beta: 0.05
+  d_cutoff: 1.0
+
+cursor_latch:
+  enabled: true
+  buffer_duration_ms: 300
+  rewind_ms: 150
+
+calibration:
+  neutral_duration_sec: 3.0
+  gesture_duration_sec: 2.0
+  alpha_on: 0.65
+  alpha_off: 0.35
+  min_dynamic_range: 0.15
+
+gestures:
+  wink_asymmetry_min: 0.25
+  wink_opposing_max: 0.30
+  items:
+    brow_raise:
+      enabled: true
+      action: left_click
+      blendshapes: ["browInnerUp", "browOuterUpLeft", "browOuterUpRight"]
+      combine: mean
+      on_threshold: 0.42
+      off_threshold: 0.24
+      hold_ms: 120
+      cooldown_ms: 350
+      trigger_mode: click
+      vad_gated: false
+      baseline: 0.05
+      peak: 0.80
+    right_wink:
+      enabled: true
+      action: right_click
+      blendshapes: ["user_right_eye_blink"]
+      opposing_blendshape: "user_left_eye_blink"
+      asymmetry_margin: 0.25
+      on_threshold: 0.55
+      off_threshold: 0.30
+      hold_ms: 250
+      cooldown_ms: 500
+      trigger_mode: click
+      vad_gated: false
+      baseline: 0.05
+      peak: 0.90
+    left_wink:
+      enabled: true
+      action: double_click
+      blendshapes: ["user_left_eye_blink"]
+      opposing_blendshape: "user_right_eye_blink"
+      asymmetry_margin: 0.25
+      on_threshold: 0.55
+      off_threshold: 0.30
+      hold_ms: 250
+      cooldown_ms: 500
+      trigger_mode: click
+      vad_gated: false
+      baseline: 0.05
+      peak: 0.90
+    mouth_open:
+      enabled: true
+      action: drag_toggle
+      blendshapes: ["jawOpen"]
+      combine: mean
+      on_threshold: 0.55
+      off_threshold: 0.25
+      hold_ms: 350
+      cooldown_ms: 600
+      trigger_mode: toggle
+      vad_gated: true
+      baseline: 0.04
+      peak: 0.85
+    smile:
+      enabled: true
+      action: scroll_toggle
+      blendshapes: ["mouthSmileLeft", "mouthSmileRight"]
+      combine: mean
+      on_threshold: 0.55
+      off_threshold: 0.30
+      hold_ms: 350
+      cooldown_ms: 600
+      trigger_mode: toggle
+      vad_gated: true
+      baseline: 0.05
+      peak: 0.85
+    both_eyes_closed:
+      enabled: true
+      action: pause_toggle
+      blendshapes: ["user_left_eye_blink", "user_right_eye_blink"]
+      combine: min
+      on_threshold: 0.60
+      off_threshold: 0.30
+      hold_ms: 1000
+      cooldown_ms: 1000
+      trigger_mode: toggle
+      vad_gated: false
+      baseline: 0.05
+      peak: 0.95
+
+hand:
+  width: 320
+  height: 240
+  mapping_mode: direct
+  active_margin_x: 0.15
+  active_margin_y: 0.15
+  dead_zone_px: 4.0
+  gesture_scheme: pinch_click
+  double_tap_mode: immediate_second_click
+  rewind_ms: 100.0
+  click_hold_ms: 55
+  pinch_on_threshold: 0.045
+  pinch_off_threshold: 0.075
+  drag_pinch_on_threshold: 0.045
+  drag_pinch_off_threshold: 0.075
+  hold_ms: 100
+  cooldown_ms: 300
+  sensitivity_x: 1900.0
+  sensitivity_y: 1500.0
+
+audio:
+  enabled: true
+  sample_rate: 16000
+  chunk_samples: 512
+  pre_roll_ms: 200
+  vad_threshold: 0.50
+  vad_tail_ms: 300
+  command_silence_ms: 400
+  dictation_silence_ms: 800
+  asr_backend: vosk  # "vosk" or "sherpa_onnx"
+  asr_language: en-us  # "en-us" or "en-in"
+  command_confidence_min: 0.75
+  dictation_backend: faster_whisper_int8  # "faster_whisper_int8" or "moonshine_tiny"
+  dictation_cpu_threads: 1
+  dictation_model: tiny.en
+  dictation_compute_type: int8
+  dictation_idle_unload_sec: 60.0
+  confirmation_timeout_sec: 4.0
+  wake_phrase: wake
+  sleep_phrase: sleep
+  exit_dictation_phrase: stop dictation
+  confirm_phrase: confirm
+  cancel_phrase: cancel
+  destructive_commands:
+    - close window
+    - delete
+  commands:
+    click:
+      type: mouse
+      action: left_click
+    left click:
+      type: mouse
+      action: left_click
+    right click:
+      type: mouse
+      action: right_click
+    double click:
+      type: mouse
+      action: double_click
+    drag:
+      type: mode
+      action: drag_start
+    drop:
+      type: mode
+      action: drag_end
+    scroll mode:
+      type: mode
+      action: scroll_toggle
+    stop scrolling:
+      type: mode
+      action: scroll_exit
+    scroll down:
+      type: scroll
+      dy: -4
+    scroll up:
+      type: scroll
+      dy: 4
+    recenter:
+      type: pointer
+      action: recenter
+    center mouse:
+      type: pointer
+      action: recenter
+    dictate:
+      type: mode
+      action: dictation_start
+    start dictation:
+      type: mode
+      action: dictation_start
+    stop dictation:
+      type: mode
+      action: dictation_stop
+    wake:
+      type: mode
+      action: wake
+    sleep:
+      type: mode
+      action: sleep
+    copy:
+      type: hotkey
+      keys: ["ctrl", "c"]
+    paste:
+      type: hotkey
+      keys: ["ctrl", "v"]
+    cut:
+      type: hotkey
+      keys: ["ctrl", "x"]
+    undo:
+      type: hotkey
+      keys: ["ctrl", "z"]
+    select all:
+      type: hotkey
+      keys: ["ctrl", "a"]
+    enter:
+      type: key
+      key: enter
+    escape:
+      type: key
+      key: esc
+    backspace:
+      type: key
+      key: backspace
+    back space:
+      type: key
+      key: backspace
+    erase:
+      type: key
+      key: backspace
+    delete:
+      type: key
+      key: delete
+      confirm: true
+    close window:
+      type: hotkey
+      keys: ["alt", "f4"]
+      confirm: true
+    switch window:
+      type: hotkey
+      keys: ["alt", "tab"]
+    open browser:
+      type: launch
+      target: browser
+    open chrome:
+      type: launch
+      target: chrome
+    open notepad:
+      type: launch
+      target: notepad
+    open notes:
+      type: launch
+      target: notepad
+    open explorer:
+      type: launch
+      target: explorer
+    open terminal:
+      type: launch
+      target: terminal
+  app_shortcuts:
+    browser: ["msedge.exe"]
+    chrome: ["chrome.exe"]
+    notepad: ["notepad.exe"]
+    explorer: ["explorer.exe"]
+    terminal: ["cmd.exe"]
+    calculator: ["calc.exe"]
+
+hotkeys:
+  kill_switch: "<ctrl>+<shift>+q"
+  pause_toggle: "<ctrl>+<shift>+p"
+  recenter: "<ctrl>+<shift>+r"
+  emergency_stop: "<ctrl>+<alt>+<esc>"
+  toggle_pause: "<ctrl>+<alt>+p"
+
+arbiter:
+  vad_mouth_suppression_enabled: true
+  cross_modality_click_lock_ms: 200
+  scroll_sensitivity: 1.5
+  scroll_dead_zone_px: 8.0
+
+hud:
+  enabled: true
+  position: top_right
+  opacity: 0.85
+  click_through: true
+  audio_cues_enabled: false
+
+profiles:
+  directory: profiles
+  active_profile: default
+
+performance:
+  adaptive_fps_enabled: true
+  active_fps_cap: 30
+  idle_fps: 10
+  paused_fps: 6
+  idle_timeout_sec: 3.0
+  idle_motion_threshold_px: 2.0
+
+lighting:
+  auto_clahe_enabled: true
+  check_interval_frames: 15
+  dark_threshold: 65
+  critical_dark_threshold: 35
+  clahe_clip_limit: 2.0
+  clahe_grid_size: 8
+
+hand_profile:
+  enabled: false
+  model_path: models/hand_landmarker.task
+  capture_width: 320
+  capture_height: 240
+  pinch_threshold: 0.05
+
+ui:
+  show_hud: true
+  hud_opacity: 0.85
+  hud_position: top_right
+  show_preview: false
+  show_tutorial_on_startup: true
+  cursor_halo_enabled: true
+  halo_mode: full  # "full", "click_only", or "off"
+
+models:
+  dir: models
+  face_landmarker: models/face_landmarker.task
+  hand_landmarker: models/hand_landmarker.task
+  silero_vad: models/silero_vad.onnx
+  vosk_en_us: models/vosk-model-small-en-us-0.15
+  vosk_en_in: models/vosk-model-small-en-in-0.4
+
+telemetry:
+  enabled: true
+  log_file: "logs/phase1_metrics.csv"
+  log_interval_sec: 1.0
+  log_dir: logs
+
+voice_os:
+  enabled: true
+  open_vocabulary_enabled: true
+  keep_whisper_hot_in_voice_mode: true
+  ui_automation_max_elements: 250
+  ui_automation_max_depth: 12
+  ui_automation_cache_ttl_ms: 350.0
+  grounding_reject_threshold: 0.58
+  grounding_accept_threshold: 0.68
+  grounding_ambiguity_margin: 0.08
+  number_pick_timeout_sec: 6.0
+  whisper_min_avg_logprob: -1.15
+  whisper_max_no_speech_prob: 0.65
+  max_prompt_labels: 40
