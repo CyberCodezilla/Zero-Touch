@@ -5,6 +5,35 @@ from __future__ import annotations
 import ctypes
 from dataclasses import dataclass
 import sys
+import threading
+
+
+_timer_lock = threading.Lock()
+_timer_active = False
+
+
+class _DEVMODEW(ctypes.Structure):
+    _fields_ = [
+        ("dmDeviceName", ctypes.c_wchar * 32),
+        ("dmSpecVersion", ctypes.c_uint16),
+        ("dmDriverVersion", ctypes.c_uint16),
+        ("dmSize", ctypes.c_uint16),
+        ("dmDriverExtra", ctypes.c_uint16),
+        ("dmFields", ctypes.c_uint32),
+        ("_pad1", ctypes.c_byte * 16),
+        ("dmColor", ctypes.c_int16),
+        ("dmDuplex", ctypes.c_int16),
+        ("dmYResolution", ctypes.c_int16),
+        ("dmTTOption", ctypes.c_int16),
+        ("dmCollate", ctypes.c_int16),
+        ("dmFormName", ctypes.c_wchar * 32),
+        ("dmLogPixels", ctypes.c_uint16),
+        ("dmBitsPerPel", ctypes.c_uint32),
+        ("dmPelsWidth", ctypes.c_uint32),
+        ("dmPelsHeight", ctypes.c_uint32),
+        ("dmDisplayFlags", ctypes.c_uint32),
+        ("dmDisplayFrequency", ctypes.c_uint32),
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,17 +54,69 @@ class ScreenBounds:
 
 
 def set_high_resolution_timer(enabled: bool) -> None:
-    """Request 1 ms Windows multimedia timer precision for 200+ Hz cursor smoothing."""
+    """Toggle 1 ms Windows multimedia timer only while active (matched pairs)."""
+    global _timer_active
     if sys.platform != "win32":
         return
+    with _timer_lock:
+        if enabled == _timer_active:
+            return
+        try:
+            winmm = ctypes.windll.winmm
+            if enabled:
+                winmm.timeBeginPeriod(1)
+                _timer_active = True
+            else:
+                winmm.timeEndPeriod(1)
+                _timer_active = False
+        except Exception:
+            pass
+
+
+def get_display_refresh_hz(default: int = 60) -> int:
+    """Return active Windows display refresh rate in Hz (fallback to `default`)."""
+    if sys.platform != "win32":
+        return int(default)
     try:
-        winmm = ctypes.windll.winmm
-        if enabled:
-            winmm.timeBeginPeriod(1)
-        else:
-            winmm.timeEndPeriod(1)
+        dm = _DEVMODEW()
+        dm.dmSize = ctypes.sizeof(_DEVMODEW)
+        if ctypes.windll.user32.EnumDisplaySettingsW(None, -1, ctypes.byref(dm)):
+            hz = int(dm.dmDisplayFrequency)
+            if 30 <= hz <= 240:
+                return hz
     except Exception:
         pass
+    return int(default)
+
+
+def compute_adaptive_pump_hz(
+    refresh_hz: int | None = None,
+    cap_hz: int = 144,
+    floor_hz: int = 90,
+) -> int:
+    """Clamp cursor pump frequency to ~2x display refresh cleanly inside [floor_hz, cap_hz]."""
+    hz = get_display_refresh_hz() if refresh_hz is None else int(refresh_hz)
+    low = max(30, int(floor_hz))
+    high = max(low, int(cap_hz))
+    return max(low, min(high, 2 * max(30, hz)))
+
+
+def trim_working_set() -> bool:
+    """Ask Windows kernel to reclaim idle freed heap pages from process working set."""
+    if sys.platform != "win32":
+        return False
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetCurrentProcess()
+        return bool(
+            kernel32.SetProcessWorkingSetSize(
+                handle,
+                ctypes.c_size_t(-1),
+                ctypes.c_size_t(-1),
+            )
+        )
+    except Exception:
+        return False
 
 
 def enable_dpi_awareness() -> str:
