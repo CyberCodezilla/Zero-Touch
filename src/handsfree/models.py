@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
 import shutil
 import urllib.request
 import zipfile
@@ -44,13 +47,53 @@ MODELS = {
 }
 
 
+# SHA-256 of the baseline assets. Directory hashes include relative names and file hashes.
+MODEL_DIGESTS = {
+    "face_landmarker": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    "hand_landmarker": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+    "silero_vad": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+    "vosk_en_in": "07ef482f9c4fd3b5597828d3c5d6670fdc780b6cce38a370a2201e10fc35223b",
+    "vosk_en_us": "b42e54229873c6a3a59875cefb7fafa2d8a7d5aeabbaa82b7572fa897e0fb19b",
+}
+
+
+def _digest(path: Path) -> bytes:
+    digest = hashlib.sha256()
+    if path.is_file():
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+    else:
+        files = (p for p in path.rglob("*") if p.is_file())
+        for item in sorted(files, key=lambda p: p.relative_to(path).as_posix()):
+            digest.update(item.relative_to(path).as_posix().encode() + bytes(1) + _digest(item))
+    return digest.digest()
+
+
+def _verify(name: str, path: Path) -> None:
+    if _digest(path).hex() != MODEL_DIGESTS[name]:
+        raise ValueError(f"Model integrity check failed for {name}: {path}")
+
+
 def _download_file(url: str, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_suffix(target.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "HandsFreeDesktop/1.0"})
-    with urllib.request.urlopen(req, timeout=90) as resp, tmp.open("wb") as out:
-        shutil.copyfileobj(resp, out)
-    tmp.replace(target)
+    offset = target.stat().st_size if target.exists() else 0
+    headers = {"User-Agent": "HandsFreeDesktop/1.0"}
+    if offset:
+        headers["Range"] = f"bytes={offset}-"
+    try:
+        response = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=90)
+    except HTTPError as exc:
+        if exc.code != 416 or not offset:
+            raise
+        exc.close()
+        target.unlink()
+        return _download_file(url, target)
+    with response:
+        append = response.status == 206
+        if append and not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
+            raise OSError("Model server returned an unexpected byte range")
+        with target.open("ab" if append else "wb") as out:
+            shutil.copyfileobj(response, out)
 
 
 def download_models(
@@ -74,20 +117,30 @@ def download_models(
         spec = MODELS[name]
         dest = root / spec["dest"]
         if dest.exists():
+            _verify(name, dest)
             print(f"[skip] {name} already exists at {dest}")
             downloaded[name] = dest
             continue
 
         print(f"[fetch] {name} <- {spec['url']}")
-        if spec["archive"]:
-            zip_path = dest.parent / f"{dest.name}.zip"
-            _download_file(str(spec["url"]), zip_path)
-            print(f"[unzip] {zip_path} -> {dest.parent}")
-            with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(dest.parent)
-            zip_path.unlink(missing_ok=True)
-        else:
-            _download_file(str(spec["url"]), dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        partial = dest.with_name(dest.name + ".part")
+        _download_file(str(spec["url"]), partial)
+        try:
+            if spec["archive"]:
+                with TemporaryDirectory(dir=dest.parent) as staging:
+                    with zipfile.ZipFile(partial) as archive:
+                        archive.extractall(staging)
+                    unpacked = Path(staging) / dest.name
+                    _verify(name, unpacked)
+                    unpacked.rename(dest)
+                partial.unlink()
+            else:
+                _verify(name, partial)
+                partial.rename(dest)
+        except (ValueError, zipfile.BadZipFile):
+            partial.unlink(missing_ok=True)
+            raise
         print(f"[done] {name} -> {dest}")
         downloaded[name] = dest
 

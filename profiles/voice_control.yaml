@@ -7,9 +7,10 @@ audio:
   vad_threshold: 0.38
   pre_roll_ms: 200
   vad_tail_ms: 250
-  command_silence_ms: 200
-  dictation_silence_ms: 550
+  command_silence_ms: 380
+  dictation_silence_ms: 650
   command_confidence_min: 0.70
+  dictation_cpu_threads: 2
   dictation_idle_unload_sec: 300.0
 
 voice_os:

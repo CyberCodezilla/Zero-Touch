@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+import threading
 from typing import Any
 
 import yaml
@@ -143,7 +146,24 @@ class HandConfig:
     wide_capture_width: int = 1280
     wide_capture_height: int = 720
     wide_capture_fps: int = 30
-    mapping_mode: str = "direct"  # "direct" (ergonomic 1:1 with hand) or "relative"
+    mapping_mode: str = "direct"  # "direct" (ergonomic 1:1 with hand) | "calibrated_reach" | "relative"
+    feel_preset: str = "balanced"  # "steadier" | "balanced" | "faster"
+    monitor_id: str | None = None
+    mirror_horizontal: bool = True
+    probe_allow_low_zoom: bool = False
+    reach_left: float | None = None
+    reach_center_x: float | None = None
+    reach_right: float | None = None
+    reach_up: float | None = None
+    reach_center_y: float | None = None
+    reach_down: float | None = None
+    reach_noise_x: float = 0.0
+    reach_noise_y: float = 0.0
+    reach_palm_width_px: float | None = None
+    reach_frame_width: int = 0
+    reach_frame_height: int = 0
+    reach_aspect_ratio: float | None = None
+    reach_mirrored: bool | None = None
     active_margin_x: float = 0.16
     active_margin_y: float = 0.16
     dead_zone_px: float = 1.5
@@ -293,6 +313,18 @@ class VoiceOSConfig:
     whisper_min_avg_logprob: float = -1.15
     whisper_max_no_speech_prob: float = 0.65
     max_prompt_labels: int = 40
+    require_wake_in_noise: bool = False
+    tts_enabled: bool = True
+    captions_only: bool = False
+    tts_echo_tail_ms: float = 350.0
+    clarification_timeout_sec: float = 8.0
+    clarification_max_retries: int = 2
+    uncalibrated_confidence_gate: bool = True
+    calibrated_threshold_fast: float = 0.72
+    calibrated_margin_min: float = 0.12
+    whisper_retry_max_attempts: int = 1
+    engine_version: str = "v2"  # "v2" (brokered v2 pipeline) | "legacy" (rollback toggle, broker still enforced)
+    require_trusted_ui_for_external_send: bool = False
 
 
 @dataclass(slots=True)
@@ -648,6 +680,34 @@ def validate_config(cfg: AppConfig) -> None:
         raise ConfigError(f"pointer.pump_hz_cap must be in [30, 245], got {cfg.pointer.pump_hz_cap}")
     if cfg.ui.halo_mode not in {"full", "click_only", "off"}:
         raise ConfigError(f"ui.halo_mode must be 'full', 'click_only', or 'off', got {cfg.ui.halo_mode!r}")
+    if cfg.hand.mapping_mode not in {"direct", "relative", "calibrated_reach"}:
+        raise ConfigError(
+            f"hand.mapping_mode must be 'direct', 'relative', or 'calibrated_reach', got {cfg.hand.mapping_mode!r}"
+        )
+    if cfg.hand.feel_preset not in {"steadier", "balanced", "faster"}:
+        raise ConfigError(
+            f"hand.feel_preset must be 'steadier', 'balanced', or 'faster', got {cfg.hand.feel_preset!r}"
+        )
+    if (
+        cfg.hand.reach_left is not None
+        and cfg.hand.reach_center_x is not None
+        and cfg.hand.reach_right is not None
+    ):
+        if not (0.0 <= cfg.hand.reach_left < cfg.hand.reach_center_x < cfg.hand.reach_right <= 1.0):
+            raise ConfigError("hand reach X calibration requires 0 <= reach_left < reach_center_x < reach_right <= 1")
+    if (
+        cfg.hand.reach_up is not None
+        and cfg.hand.reach_center_y is not None
+        and cfg.hand.reach_down is not None
+    ):
+        if not (0.0 <= cfg.hand.reach_up < cfg.hand.reach_center_y < cfg.hand.reach_down <= 1.0):
+            raise ConfigError("hand reach Y calibration requires 0 <= reach_up < reach_center_y < reach_down <= 1")
+    if cfg.voice_os.clarification_max_retries < 1:
+        raise ConfigError("voice_os.clarification_max_retries must be >= 1")
+    if cfg.voice_os.clarification_timeout_sec <= 0.0:
+        raise ConfigError("voice_os.clarification_timeout_sec must be > 0")
+    if cfg.voice_os.tts_echo_tail_ms < 0.0:
+        raise ConfigError("voice_os.tts_echo_tail_ms must be >= 0")
 
 
 def resolve_profile_path(profile: str | Path, profiles_dir: Path = PROFILES_DIR) -> Path:
@@ -667,6 +727,48 @@ def list_profiles(profiles_dir: Path = PROFILES_DIR) -> list[str]:
     return names or ["default"]
 
 
+_settings_lock = threading.RLock()
+
+
+def _settings_path(name: str) -> Path:
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "HandsFreeControl" / name
+
+
+def _read_settings(path: Path) -> dict[str, Any]:
+    for candidate in (path, path.with_suffix(path.suffix + ".bak")):
+        if candidate.exists():
+            try:
+                values = _read_yaml(candidate, required=True)
+                if values.get("schema_version", 1) == 1:
+                    return values
+            except (ConfigError, yaml.YAMLError, OSError, UnicodeError):
+                continue
+    return {}
+
+
+def _replace_yaml(path: Path, values: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+    try:
+        with tmp_path.open("w", encoding="utf-8") as fh:
+            yaml.safe_dump(values, fh, sort_keys=False)
+            fh.flush()
+            os.fsync(fh.fileno())
+        tmp_path.replace(path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def _update_settings(path: Path, patch: dict[str, Any]) -> Path:
+    with _settings_lock:
+        existing = _read_settings(path)
+        if existing:
+            _replace_yaml(path.with_suffix(path.suffix + ".bak"), existing)
+        _replace_yaml(path, _deep_merge(existing, dict(patch, schema_version=1)))
+    return path
+
+
 def load_config(
     profile: str | Path = "default",
     base_path: Path = DEFAULT_CONFIG_PATH,
@@ -680,25 +782,26 @@ def load_config(
     resolved_cal = resolve_app_path(calibration_path, app_root)
     resolved_root_p1 = resolve_app_path(ROOT_PHASE1_CONFIG_PATH, app_root)
 
+    calibration = _read_settings(resolved_cal)
+    if calibration_path == USER_CALIBRATION_PATH:
+        calibration = _deep_merge(calibration, _read_settings(_settings_path("calibration.yaml")))
+    preferences = _read_settings(_settings_path("preferences.yaml"))
+
     if strict_config_path is not None:
         resolved_strict = resolve_app_path(strict_config_path, app_root)
         raw_strict = _read_yaml(resolved_strict, required=True)
         _validate_strict_phase1_keys(raw_strict, resolved_strict)
         merged = _deep_merge(_read_yaml(resolved_base), raw_strict)
-        if resolved_cal.exists():
-            merged = _deep_merge(merged, _read_yaml(resolved_cal))
-        return _build_app_config(merged)
+        return _build_app_config(_deep_merge(_deep_merge(merged, calibration), preferences))
 
     merged = _read_yaml(resolved_base)
     if resolved_root_p1.exists() and profile == "default":
         phase1_raw = _read_yaml(resolved_root_p1)
         merged = _deep_merge(merged, phase1_raw)
-    if resolved_cal.exists():
-        merged = _deep_merge(merged, _read_yaml(resolved_cal))
     profile_path = resolve_profile_path(profile, profiles_dir=profiles_dir)
     if profile_path.exists():
         merged = _deep_merge(merged, _read_yaml(profile_path))
-    return _build_app_config(merged)
+    return _build_app_config(_deep_merge(_deep_merge(merged, calibration), preferences))
 
 
 def save_calibration_yaml(
@@ -706,24 +809,17 @@ def save_calibration_yaml(
     output_path: Path = USER_CALIBRATION_PATH,
 ) -> Path:
     """Persist per-user calibrated gesture thresholds to YAML."""
-    resolved_out = resolve_app_path(output_path)
-    existing = _read_yaml(resolved_out)
-    patch = {"gestures": {"items": calibrated_gestures}}
-    updated = _deep_merge(existing, patch)
-    resolved_out.parent.mkdir(parents=True, exist_ok=True)
-    with resolved_out.open("w", encoding="utf-8") as fh:
-        yaml.safe_dump(updated, fh, sort_keys=False, default_flow_style=False)
-    return resolved_out
+    path = _settings_path("calibration.yaml") if output_path == USER_CALIBRATION_PATH else resolve_app_path(output_path)
+    return _update_settings(path, {"gestures": {"items": calibrated_gestures}})
 
 
 def save_ui_preferences(
     show_tutorial_on_startup: bool | None = None,
     cursor_halo_enabled: bool | None = None,
-    config_path: Path = ROOT_PHASE1_CONFIG_PATH,
+    config_path: Path | None = None,
 ) -> Path:
     """Persist user UI preferences (e.g. skip startup tutorial) into root config.yaml."""
-    resolved_out = resolve_app_path(config_path)
-    existing = _read_yaml(resolved_out)
+    resolved_out = _settings_path("preferences.yaml") if config_path is None else resolve_app_path(config_path)
     ui_patch: dict[str, Any] = {}
     hud_patch: dict[str, Any] = {}
     if show_tutorial_on_startup is not None:
@@ -735,9 +831,40 @@ def save_ui_preferences(
     patch: dict[str, Any] = {}
     if ui_patch:
         patch["ui"] = ui_patch
-    if hud_patch and "hud" in existing:
+    if hud_patch:
         patch["hud"] = hud_patch
-    updated = _deep_merge(existing, patch)
-    with resolved_out.open("w", encoding="utf-8") as fh:
-        yaml.safe_dump(updated, fh, sort_keys=False, default_flow_style=False)
-    return resolved_out
+    return _update_settings(resolved_out, patch)
+
+
+def save_hand_calibration(
+    hand_patch: dict[str, Any],
+    output_path: Path = USER_CALIBRATION_PATH,
+) -> Path:
+    """Persist per-user calibrated hand reach/threshold settings atomically."""
+    path = _settings_path("calibration.yaml") if output_path == USER_CALIBRATION_PATH else resolve_app_path(output_path)
+    return _update_settings(path, {"hand": dict(hand_patch)})
+
+
+def save_preferences_patch(
+    patch: dict[str, Any],
+    config_path: Path | None = None,
+) -> Path:
+    """Persist user preference overrides atomically into preferences.yaml."""
+    resolved_out = _settings_path("preferences.yaml") if config_path is None else resolve_app_path(config_path)
+    return _update_settings(resolved_out, dict(patch))
+
+
+def load_camera_mode_cache(cache_path: Path | None = None) -> dict[str, Any]:
+    """Load cached camera setup probe modes keyed by device and capture mode."""
+    resolved = _settings_path("camera_modes.yaml") if cache_path is None else resolve_app_path(cache_path)
+    return _read_settings(resolved)
+
+
+def save_camera_mode_cache(
+    key: str,
+    entry: dict[str, Any],
+    cache_path: Path | None = None,
+) -> Path:
+    """Persist a validated camera mode probe result atomically by key."""
+    resolved = _settings_path("camera_modes.yaml") if cache_path is None else resolve_app_path(cache_path)
+    return _update_settings(resolved, {"modes": {str(key): dict(entry)}})
