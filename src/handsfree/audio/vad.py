@@ -124,6 +124,11 @@ class VadGate:
         self._in_utterance: bool = False
         self._last_speech_ts: float | None = None
 
+    @property
+    def in_speech(self) -> bool:
+        """True while inside an active utterance awaiting end-of-speech."""
+        return self._in_utterance
+
     def reset(self) -> None:
         self._backend.reset()
         self._pre_roll.clear()
