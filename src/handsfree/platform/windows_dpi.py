@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ctypes
+from ctypes import wintypes
 from dataclasses import dataclass
 import sys
 import threading
+from typing import Sequence
 
 
 _timer_lock = threading.Lock()
@@ -166,3 +168,97 @@ def get_screen_bounds(virtual: bool = True) -> ScreenBounds:
     w = int(user32.GetSystemMetrics(0)) or 1920
     h = int(user32.GetSystemMetrics(1)) or 1080
     return ScreenBounds(0, 0, w, h)
+
+
+@dataclass(frozen=True, slots=True)
+class MonitorInfo:
+    """Physical pixel monitor descriptor supporting negative multi-monitor origins."""
+
+    monitor_id: str
+    device_name: str
+    bounds: ScreenBounds
+    is_primary: bool = False
+
+
+class _MONITORINFOEXW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+        ("szDevice", ctypes.c_wchar * 32),
+    ]
+
+
+def list_monitors() -> list[MonitorInfo]:
+    """Enumerate attached physical monitors cleanly (preserving negative virtual origins)."""
+    if sys.platform != "win32":
+        b = get_screen_bounds(virtual=False)
+        return [MonitorInfo(monitor_id="DISPLAY1", device_name="DISPLAY1", bounds=b, is_primary=True)]
+
+    monitors: list[MonitorInfo] = []
+    try:
+        user32 = ctypes.windll.user32
+        proc_type = ctypes.WINFUNCTYPE(
+            wintypes.BOOL,
+            wintypes.HMONITOR,
+            wintypes.HDC,
+            ctypes.POINTER(wintypes.RECT),
+            wintypes.LPARAM,
+        )
+
+        def _cb(hmon: int, _hdc: int, _rect: Any, _lparam: int) -> bool:
+            info = _MONITORINFOEXW()
+            info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
+            if user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+                rc = info.rcMonitor
+                w = max(1, int(rc.right - rc.left))
+                h = max(1, int(rc.bottom - rc.top))
+                dev = str(info.szDevice or "").strip() or f"DISPLAY{len(monitors) + 1}"
+                clean_id = dev.split("\\")[-1] or dev
+                monitors.append(
+                    MonitorInfo(
+                        monitor_id=clean_id,
+                        device_name=dev,
+                        bounds=ScreenBounds(int(rc.left), int(rc.top), w, h),
+                        is_primary=bool(info.dwFlags & 1),
+                    )
+                )
+            return True
+
+        cb = proc_type(_cb)
+        user32.EnumDisplayMonitors(0, 0, cb, 0)
+    except Exception:
+        pass
+
+    if not monitors:
+        b = get_screen_bounds(virtual=False)
+        monitors.append(MonitorInfo(monitor_id="DISPLAY1", device_name="DISPLAY1", bounds=b, is_primary=True))
+    return monitors
+
+
+def select_monitor_bounds(
+    monitor_id: str | None = None,
+    monitors: Sequence[MonitorInfo] | None = None,
+    *,
+    virtual_fallback: bool = True,
+) -> tuple[ScreenBounds, MonitorInfo | None, bool]:
+    """Resolve `monitor_id` onto physical bounds; indicates if chosen monitor is still present."""
+    avail = list(monitors) if monitors is not None else list_monitors()
+    if monitor_id == "virtual" or (monitor_id is None and virtual_fallback):
+        return (get_screen_bounds(virtual=True), None, monitor_id in (None, "virtual"))
+
+    if monitor_id is not None:
+        for m in avail:
+            if m.monitor_id == monitor_id or m.device_name == monitor_id:
+                return (m.bounds, m, True)
+        # Requested monitor disappeared -> fallback cleanly to primary while signaling mismatch
+        for m in avail:
+            if m.is_primary:
+                return (m.bounds, m, False)
+        return (avail[0].bounds, avail[0], False) if avail else (get_screen_bounds(virtual=True), None, False)
+
+    for m in avail:
+        if m.is_primary:
+            return (m.bounds, m, True)
+    return (avail[0].bounds, avail[0], True) if avail else (get_screen_bounds(virtual=False), None, True)
