@@ -1,0 +1,19 @@
+{
+  "status": "pending_human_run",
+  "mode": "hand",
+  "profile": "hand_control",
+  "run_number": 1,
+  "how_to_record": "Start app with `--profile hand_control --no-tutorial`, then run: .venv\\Scripts\\python.exe -m handsfree.main target-test --radius 16 --drag-trials 5 > benchmarks/target_test_hand_run1.json",
+  "completed_targets": null,
+  "requested_targets": 20,
+  "total_misses": null,
+  "hit_rate_pct": null,
+  "miss_rate_pct": null,
+  "avg_time_to_target_ms": null,
+  "median_time_to_target_ms": null,
+  "completed_drags": null,
+  "requested_drags": 5,
+  "avg_time_to_drop_ms": null,
+  "trials": [],
+  "drag_trials": []
+}
